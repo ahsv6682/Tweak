@@ -1,19 +1,68 @@
-name: Rave iOS macOS Runner
+name: Rave IPA inspection on macOS
 
 on:
   workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Direct Dropbox shared-file URL for the original Rave IPA"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  inspect-runner:
+  inspect-ipa:
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
-      - name: Confirm macOS and Xcode environment
+      - name: Verify macOS and Xcode
         run: |
           sw_vers
           xcodebuild -version
-          xcode-select -p
-          echo "macOS runner is ready. No IPA is uploaded or modified by this validation workflow."
+
+      - name: Download original IPA
+        env:
+          IPA_URL: ${{ inputs.ipa_url }}
+        run: |
+          python3 - <<'PY'
+          import os, sys, urllib.parse, urllib.request
+          u = urllib.parse.urlparse(os.environ["IPA_URL"])
+          if u.hostname not in ("dropbox.com", "www.dropbox.com", "dl.dropboxusercontent.com"):
+              raise SystemExit("Only Dropbox share URLs are accepted.")
+          q = urllib.parse.parse_qs(u.query)
+          q["dl"] = ["1"]
+          url = urllib.parse.urlunparse(u._replace(query=urllib.parse.urlencode(q, doseq=True)))
+          req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+          with urllib.request.urlopen(req, timeout=180) as r, open("Rave-original.ipa", "wb") as f:
+              while True:
+                  b = r.read(1024 * 1024)
+                  if not b: break
+                  f.write(b)
+          if os.path.getsize("Rave-original.ipa") < 10_000_000:
+              raise SystemExit("Downloaded file is unexpectedly small; check Dropbox sharing.")
+          PY
+
+      - name: Inspect IPA without modifying it
+        run: |
+          mkdir ipa-unpacked
+          unzip -q Rave-original.ipa -d ipa-unpacked
+          APP="$(find ipa-unpacked/Payload -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          file "$APP/$EXE"
+          xcrun lipo -info "$APP/$EXE" || true
+          find "$APP/Frameworks" -maxdepth 1 -type d -name '*.framework' -print 2>/dev/null || true
+
+      - name: Preserve inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rave-ipa-inspection
+          path: |
+            Rave-original.ipa
+            ipa-unpacked/Payload/*.app/Info.plist
+          if-no-files-found: ignore
+          retention-days: 3
