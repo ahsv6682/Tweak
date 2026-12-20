@@ -240,3 +240,19 @@ A targeted parse of the Swift field-descriptor metadata resolves the previously 
 The next legitimate diagnostic target is the code that decodes/updates `MeshModel.kicks` and the server's mesh-info/join response. A safe client correction would require evidence that the server accepts the join but the local app mishandles the accepted model. The field type by itself does not justify clearing, filtering, or falsifying kick entries.
 
 No IPA bytes were changed. No build, signing, installation, or runtime test has occurred.
+
+
+## Mesh-info 404 control-flow trace (2026-12-20)
+
+A code-reference scan and ARM64 disassembly now resolve the previously observed lobby 404 diagnostic to executable control flow:
+
+- The string `lobbyJoinBug: getMeshInfo 404 not found` is referenced from code at VA `0x1001B8B68` (ADRP/ADD pair). The nearby path loads an HTTP status value and compares it with `0x194` (404) at `0x1001B8B20`.
+- When the status is exactly 404, execution takes a dedicated branch that constructs/logs the 404-specific message, then reaches a common async return path around `0x1001B8F40`. Non-404 statuses take a separate path. This confirms that the app explicitly distinguishes a mesh-info 404 response rather than treating it as a generic WebRTC socket failure.
+- `Cannot get mesh info` has a separate nearby reference at `0x1001B8C58`, in the same broader async continuation. The function also has distinct branches for a missing/invalid response object and later model-processing work. The full semantic meaning of its returned boolean values is not proven, so they are not labeled as “kick denied” or “join denied.”
+- The URL-construction diagnostic `Failed to create url for path=/meshes/` is referenced at `0x10019C478`. That code constructs the diagnostic string in a separate async continuation, supporting the existence of a URL/request-construction stage before the mesh-info response handling.
+
+### Diagnostic significance
+
+The binary now supports a more precise test distinction: a same-room re-entry failure that reaches the mesh-info 404 branch is failing before the WebRTC transport join stage. A failure that instead reaches WebRTC `KICKED` or transport/socket diagnostics is a later-stage failure. The binary alone still cannot tell whether the server intentionally returns 404 for a kicked user, whether the room was deleted/unavailable, or whether a stale room identifier is involved.
+
+No IPA bytes were changed. No build, signing, installation, or runtime test has occurred.
