@@ -10,7 +10,7 @@
 #define RB_CAPACITY (48000 * 12)
 static float *rbL, *rbR;
 static atomic_uint_fast64_t rbWrite, rbRead;
-static atomic_float micGain = 1.0f;
+static _Atomic(float) micGain = 1.0f;
 typedef OSStatus (*RaveAudioUnitRenderFn)(AudioUnit, AudioUnitRenderActionFlags *, const AudioTimeStamp *, UInt32, UInt32, AudioBufferList *);
 static RaveAudioUnitRenderFn originalRender;
 
@@ -128,7 +128,7 @@ static OSStatus hookedRender(AudioUnit unit, AudioUnitRenderActionFlags *flags,
     [vc.view addSubview:p];self.panel=p;
 }
 - (void)chooseFile {
-    UIDocumentPickerViewController *d=[[UIDocumentPickerViewController alloc]initForOpeningContentTypes:@[[UTType audio]] asCopy:YES];
+    UIDocumentPickerViewController *d=[[UIDocumentPickerViewController alloc]initForOpeningContentTypes:@[UTType.audio] asCopy:YES];
     d.delegate=self;[[self topController]presentViewController:d animated:YES completion:nil];
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
