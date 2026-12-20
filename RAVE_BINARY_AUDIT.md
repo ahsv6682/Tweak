@@ -304,3 +304,24 @@ A contextual re-check of the extracted string table found that the earlier inter
 The app-specific invite evidence that remains valid is: `Rave/InviteFriends.swift`, `invitefriends_send_invitations`, `INVITES_PATH`, `invited_users:` in a Rave universal-link/deep-link diagnostic context, `invitedMesh`, and `isInvitedMesh`. `pendingEnterMesh` is a generic pending-state property and is not by itself proof of invitation authorization. The exact invite-acceptance request/response and the relationship to same-room kick enforcement remain unresolved.
 
 This correction supersedes any prior statement in this report that treated `invitationAccept` as proof of an app-level invite-acceptance flow. No IPA bytes were changed.
+
+
+## In-app invite path contextual string audit (2026-12-20)
+
+Re-inspected the extracted strings in surrounding context rather than treating isolated names as proof:
+
+- `invitefriends_send_invitations` is adjacent to `Rave/InviteFriends.swift` and `Rave.InviteFriends`, confirming this is an app-specific invite-friends action.
+- `INVITES_PATH` occurs in the app's API constant-name cluster alongside `KICK_PATH`, `STATE_PATH`, `ENDSTREAM_PATH`, and `LEAVE_PATH`. This establishes a dedicated invite API constant but not its HTTP method, payload, or acceptance semantics.
+- The diagnostic `wemesh link: video_url: ..., invited_users:` appears in the universal-link/deep-link string cluster. This is evidence that the Rave link/deep-link handling can carry an `invited_users` value; it is not evidence that the host's Invite button directly creates a particular join token.
+- `invitedMesh` appears in the lobby mesh category cluster beside `friendsMesh`, `localMesh`, and `publicMesh`. `isInvitedMesh` appears beside lobby-card callbacks such as `onEnterMesh`, `onInviteDeleted`, and `onRoomUpdated`, indicating an invited-room category/card state.
+- `pendingEnterMesh` is a generic property name and must not be treated as invite-specific without a recovered caller.
+
+### Current best-supported flow hypothesis
+
+The host's in-app Invite action likely uses the InviteFriends subsystem and the `INVITES_PATH` API; the recipient's app can represent the room in an `invitedMesh` lobby category, and Rave deep links can carry an `invited_users` field. These are separate observations; the executable analysis has not yet proven the exact edge connecting them or whether the invite modifies server-side kick eligibility. The safe conclusion is that invitation is a separate supported product flow, not that it overrides a kick.
+
+### Next evidence required
+
+Recover code references/callers for the `INVITES_PATH` constant and `isInvitedMesh`/`onInviteDeleted`, then inspect the mesh-entry router's handling of a room selected from the invited category. The server's response remains authoritative; no local invite state should be fabricated and no KICKED/denial event should be ignored.
+
+No IPA bytes were modified, built, signed, installed, or runtime-tested.
