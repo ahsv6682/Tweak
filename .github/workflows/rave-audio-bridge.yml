@@ -61,13 +61,13 @@ jobs:
           b=bytearray(open(p,"rb").read())
           magic,cpu,sub,filetype,ncmds,sizeofcmds,flags,res=struct.unpack_from("<IiiIIIII",b,0)
           if magic != 0xfeedfacf: raise SystemExit("Expected arm64 Mach-O")
-          name=b"@rpath/RaveAudioBridge.dylib\\0"
+          name=b"@rpath/RaveAudioBridge.dylib\0"
           cmdsize=(24+len(name)+7)&~7
           off=32+sizeofcmds
           first_section=min((struct.unpack_from("<Q",b,32+i)[0] for i in []),default=32768)
           if off+cmdsize>32768: raise SystemExit("Insufficient Mach-O header padding")
           cmd=struct.pack("<IIIIII",0xC,cmdsize,24,2,0,0)+name
-          cmd+=b"\\0"*(cmdsize-len(cmd))
+          cmd+=b"\0"*(cmdsize-len(cmd))
           b[off:off+cmdsize]=cmd
           struct.pack_into("<I",b,16,ncmds+1)
           struct.pack_into("<I",b,20,sizeofcmds+cmdsize)
@@ -79,7 +79,7 @@ jobs:
         run: |
           APP="$(find Payload -maxdepth 1 -name '*.app' -print -quit)"
           EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
-          xcrun dyld_info -dependents "$APP/$EXE" | grep RaveAudioBridge
+          otool -L "$APP/$EXE" | grep RaveAudioBridge
           file "$APP/Frameworks/RaveAudioBridge.dylib"
           codesign --force --deep --sign - --timestamp=none "$APP"
           zip -qry Rave-modified.ipa Payload
