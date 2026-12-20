@@ -65,3 +65,21 @@ String evidence alone does not reveal the conditions or server payloads that sel
 ### Safe next diagnostic boundary
 
 A legitimate fix can address stale local presentation or recover from transient socket loss only after the server accepts a fresh join. A fresh server denial must remain authoritative. The current binary-only inspection has not yet identified a safe patch point or produced a modified IPA.
+
+
+## ARM64 string-reference mapping
+
+A second pass mapped literal-string addresses to ARM64 code references in the main executable (Mach-O image base `0x100000000`). The relevant code-reference sites are:
+
+| Literal | Code reference VA |
+|---|---:|
+| `on event, KICKED` | `0x100C8D224` |
+| `on event, SOCKET_CLOSED` | `0x100C8D0FC` |
+| `CLIENT_PING_TIMEOUT` | `0x100C8CED4` |
+| `reconnectServer no token` | `0x100C8143C` and `0x100C81AAC` |
+| `Failed to join room` | `0x100C7C968` and `0x100C7CD34` |
+| `403 ban on auth endpoint` | `0x1001FB528` |
+
+These are references to the literal strings, not yet proven function boundaries or full control-flow reconstructions. The three WebRTC event strings are clustered in the same native code region, which supports investigating the room event state machine as a next step. The authentication 403 marker is referenced from a separate region, consistent with its distinct authentication path.
+
+A full semantic interpretation still requires reliable ARM64 function-level disassembly and control-flow analysis. No patch has been made.
