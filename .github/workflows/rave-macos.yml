@@ -1,6 +1,11 @@
 name: Rave IPA inspection on macOS
 
 on:
+  push:
+    branches:
+      - rave-ios-audio
+    paths:
+      - .github/workflows/rave-macos.yml
   workflow_dispatch:
     inputs:
       ipa_url:
@@ -23,7 +28,7 @@ jobs:
 
       - name: Download original IPA
         env:
-          IPA_URL: ${{ inputs.ipa_url }}
+          IPA_URL: ${{ github.event.inputs.ipa_url || 'https://www.dropbox.com/scl/fi/7gguz34pt0ow5a4t688ja/Rave-2897.ipa?rlkey=u9woh6r3da4bptdlaag3c0gsx&st=2ig3t9s2&dl=1' }}
         run: |
           python3 - <<'PY'
           import os, sys, urllib.parse, urllib.request
