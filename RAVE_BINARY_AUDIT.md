@@ -180,3 +180,35 @@ The reported symptom is now narrowed: the user is removed by the host and cannot
 ### Current result
 
 This pass does not establish a client-side bug or a safe binary patch point. It narrows the symptom to same-room re-entry and rules out treating it as a proven account/device ban. No IPA modification, signing, or runtime test has been performed.
+
+
+## Mesh join and kick-state metadata pass (2026-12-20)
+
+A further targeted string-table pass around the mesh/lobby and WebRTC code produced these additional findings:
+
+- The app identifies rooms as meshes in this code path (`Rave/MeshModel`, `Rave/RoomClient.swift`, `Rave/MeshView.swift`).
+- The room model's serialized field-name cluster includes `users`, `likeskips`, `kicks`, `voteOriginator`, `clearedVotes`, and `stateSyncVersion`. This proves that a `kicks` field is part of a decoded mesh-related data structure, but does not prove its exact schema, whether it is a ban list, or whether it is consulted during join authorization.
+- The app contains the internal notification name `rave-user-kicked-from-room-notification` and a separate log string `got kicked from rave`. These are consistent with a room-kick notification path in addition to the WebRTC `KICKED` event. Their observer/posting call graph is not yet recovered.
+- Lobby/room entry diagnostics include `enterMeshViaRouter: getMeshInfo failed for`, `lobbyJoinBug: getMeshInfo 404 not found`, `Cannot get mesh info`, `Cannot parse mesh info`, and `Failed to create url for path=/meshes/`. These show that room entry has a mesh-info lookup stage and can fail before WebRTC room transport setup. They do not prove that a kick specifically causes the 404.
+- WebRTC setup has its own `failed to join. error:` and `Failed to join room` diagnostics, followed by transport creation and socket setup messages. Thus, mesh-info retrieval and WebRTC transport/join are distinguishable stages in the client flow.
+- The reconnect code also reports `Gatekeeper returned an error when getting a new mesh model during reconnection` and `Failed to find rave during reconnection`, showing that reconnect may re-fetch room/mesh metadata rather than simply reuse an existing socket.
+
+### Updated flow model (evidence-based, not all call edges proven)
+
+1. Lobby/router entry requests mesh metadata (`getMeshInfo` / `/meshes/` path construction).
+2. The app parses a `MeshModel`-related response; the model's key set includes a `kicks` field.
+3. A later room-client/WebRTC phase establishes the room socket and transports.
+4. A room kick can be surfaced through the `rave-user-kicked-from-room-notification` marker and/or the WebRTC `KICKED` event. The exact relationship between these mechanisms remains unproven.
+5. On reconnect, the app can fetch the mesh model again; this is a separate step from reconnecting the room socket.
+
+### Important unknowns
+
+- Whether `MeshModel.kicks` represents kicked user IDs, kick events, counters, or another structure.
+- Whether the `kicks` field is returned by the server for all users or only room owners/admins.
+- Whether `getMeshInfo` returns a denial, a 404, or a successful model when a previously kicked user tries to re-enter.
+- Whether the notification is posted by the WebRTC event handler, a model update, or another service.
+- The exact URL, method, response schema, and error mapping for the room join request.
+
+### Current conclusion
+
+The strongest new lead is the `MeshModel` serialized `kicks` field alongside the explicit mesh-info lookup stage. This is a better next target than account/device authentication. However, static strings alone cannot establish that this field is the host's kick list or justify altering it. No server authorization response has been bypassed, no client state has been changed, and the IPA remains unmodified.
