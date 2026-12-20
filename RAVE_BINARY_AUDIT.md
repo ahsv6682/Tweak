@@ -212,3 +212,15 @@ A further targeted string-table pass around the mesh/lobby and WebRTC code produ
 ### Current conclusion
 
 The strongest new lead is the `MeshModel` serialized `kicks` field alongside the explicit mesh-info lookup stage. This is a better next target than account/device authentication. However, static strings alone cannot establish that this field is the host's kick list or justify altering it. No server authorization response has been bypassed, no client state has been changed, and the IPA remains unmodified.
+
+
+## KICKED handler disassembly refinement (2026-12-20)
+
+A direct disassembly pass around the WebRTC event handler and notification-name initializer confirms:
+
+- The KICKED branch compares the event name against the literal kicked before entering its dedicated continuation.
+- The branch then reads an object reference at offset +0xC0 from the current event/state object. If that reference is null, it takes a separate asynchronous continuation; if non-null, it allocates and launches a Swift task using that object. This establishes two distinct handling paths, but the object type and task's semantic effect are not resolved.
+- The literal rave-user-kicked-from-room-notification is initialized into a static Foundation string global by a small initializer at VA 0x100C7332C–0x100C73328. This initializer only creates/stores the notification name; it does not post the notification. The posting site and observers remain unresolved.
+- The disassembly does not support patching the KICKED branch or notification initializer as a legitimate fix. The server-originated event must remain authoritative.
+
+No IPA bytes were changed. No build, signing, installation, or runtime test has occurred.
