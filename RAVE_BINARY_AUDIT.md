@@ -137,3 +137,21 @@ A fresh string-table pass found additional kick-specific metadata in the main ex
 This strengthens the evidence that the app has a distinct outgoing kick-request path, separate from the incoming WebRTC `KICKED` event handler and from authentication 403/ban handling. The selector `userKickedFromRoom:` is a useful callback/notification investigation target, but its mere presence does not prove which class implements it or whether it is called by the WebRTC event handler. Likewise, `KICK_PATH` and `LEAVE_PATH` are constant identifiers; the actual resolved URL, HTTP method, request payload, and authorization checks have not yet been recovered.
 
 No request was sent, no authorization behavior was changed, and no binary patch was made. The next safe reverse-engineering step is to map references to the `KICK_PATH`, `LEAVE_PATH`, and `userKickedFromRoom:` metadata and determine whether the callback is only presentation/cleanup or part of room membership state handling. Any fresh server-side denial must remain authoritative.
+
+
+## Refined KICKED branch and metadata classification (2026-12-20)
+
+A direct read of the decoded event-state-machine slice (`0x100C8D000–0x100C8D3B0`) clarifies the branch around the incoming room event:
+
+- The code materializes the ASCII value `kicked` in a register and compares it with the event value held in the current state object.
+- A matching event proceeds through an additional comparison involving another object/state value. One branch calls a shared helper and tests its boolean-like result before continuing; a failed check branches away from the KICKED log/callback path.
+- The accepted path reaches the `on event, KICKED` log setup at `0x100C8D224`, then reads a field from the current object and prepares an async callback/task context. A null field follows a different continuation from the non-null path.
+- The slice later contains a dynamic/indirect method invocation with boolean-like arguments, but the target implementation is not resolved from the stripped binary. It would be speculation to label that invocation as a leave-room call.
+
+The two `KICK_PATH` occurrences have different metadata roles: one is in `__objc_methname`, and one is in `__swift5_reflstr`; `LEAVE_PATH` has the same paired pattern. The `userKickedFromRoom:` text is in `__objc_methname`. This confirms these identifiers/selectors are embedded in runtime metadata/string pools, but does not yet establish a direct code xref, concrete API URL, or a call relationship between the selector and the WebRTC event handler.
+
+### Diagnostic conclusion
+
+The incoming KICKED branch is not simply a text label: it is gated by state comparisons and then creates callback/task work. The available evidence still cannot distinguish whether the user's persistent screen is caused by a stale local state, a room-level server kick, or another server-side restriction. A safe repair target would only be a stale local presentation state after a fresh server-accepted join; changing the event gate or ignoring a fresh denial would bypass the room's authorization decision and is not an acceptable fix.
+
+No IPA bytes were changed. No build, signing, installation, or runtime test has occurred.
