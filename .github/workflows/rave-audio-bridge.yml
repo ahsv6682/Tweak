@@ -1,0 +1,93 @@
+name: Build modified Rave IPA
+
+on:
+  push:
+    branches: [rave-ios-audio]
+    paths:
+      - "rave-audio-bridge/**"
+      - ".github/workflows/rave-audio-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: rave-ios-audio
+
+      - name: Download original IPA
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          u="https://www.dropbox.com/scl/fi/7gguz34pt0ow5a4t688ja/Rave-2897.ipa?rlkey=u9woh6r3da4bptdlaag3c0gsx&st=2ig3t9s2&dl=1"
+          req=urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0"})
+          with urllib.request.urlopen(req,timeout=240) as r, open("Rave-original.ipa","wb") as f:
+              while True:
+                  b=r.read(1024*1024)
+                  if not b: break
+                  f.write(b)
+          assert __import__("os").path.getsize("Rave-original.ipa") > 100_000_000
+          PY
+          unzip -q Rave-original.ipa
+
+      - name: Build native audio bridge
+        run: |
+          git clone --depth 1 https://github.com/facebook/fishhook.git /tmp/fishhook
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang \
+            -dynamiclib -arch arm64 -isysroot "$SDK" \
+            -miphoneos-version-min=18.6 -std=gnu11 -fobjc-arc -fmodules \
+            -O2 -I/tmp/fishhook \
+            rave-audio-bridge/RaveAudioBridge.m /tmp/fishhook/fishhook.c \
+            -framework Foundation -framework UIKit -framework AVFoundation \
+            -framework AudioToolbox -framework UniformTypeIdentifiers \
+            -install_name @rpath/RaveAudioBridge.dylib \
+            -o RaveAudioBridge.dylib
+
+      - name: Inject bridge load command
+        run: |
+          APP="$(find Payload -maxdepth 1 -name '*.app' -print -quit)"
+          EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          mkdir -p "$APP/Frameworks"
+          cp RaveAudioBridge.dylib "$APP/Frameworks/"
+          python3 - "$APP/$EXE" <<'PY'
+          import struct,sys
+          p=sys.argv[1]
+          b=bytearray(open(p,"rb").read())
+          magic,cpu,sub,filetype,ncmds,sizeofcmds,flags,res=struct.unpack_from("<IiiIIIII",b,0)
+          if magic != 0xfeedfacf: raise SystemExit("Expected arm64 Mach-O")
+          name=b"@rpath/RaveAudioBridge.dylib\\0"
+          cmdsize=(24+len(name)+7)&~7
+          off=32+sizeofcmds
+          first_section=min((struct.unpack_from("<Q",b,32+i)[0] for i in []),default=32768)
+          if off+cmdsize>32768: raise SystemExit("Insufficient Mach-O header padding")
+          cmd=struct.pack("<IIIIII",0xC,cmdsize,24,2,0,0)+name
+          cmd+=b"\\0"*(cmdsize-len(cmd))
+          b[off:off+cmdsize]=cmd
+          struct.pack_into("<I",b,16,ncmds+1)
+          struct.pack_into("<I",b,20,sizeofcmds+cmdsize)
+          open(p,"wb").write(b)
+          print("Injected LC_LOAD_DYLIB:",name.decode().strip())
+          PY
+
+      - name: Validate and package
+        run: |
+          APP="$(find Payload -maxdepth 1 -name '*.app' -print -quit)"
+          EXE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+          xcrun dyld_info -dependents "$APP/$EXE" | grep RaveAudioBridge
+          file "$APP/Frameworks/RaveAudioBridge.dylib"
+          codesign --force --deep --sign - --timestamp=none "$APP"
+          zip -qry Rave-modified.ipa Payload
+          unzip -tq Rave-modified.ipa
+          shasum -a 256 Rave-modified.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rave-modified-IPA
+          path: Rave-modified.ipa
+          retention-days: 14
