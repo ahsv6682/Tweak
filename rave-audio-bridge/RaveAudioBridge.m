@@ -128,7 +128,7 @@ static OSStatus hookedRender(AudioUnit unit, AudioUnitRenderActionFlags *flags,
     [vc.view addSubview:p];self.panel=p;
 }
 - (void)chooseFile {
-    UIDocumentPickerViewController *d=[[UIDocumentPickerViewController alloc]initForOpeningContentTypes:@[UTType.audio] asCopy:YES];
+    UIDocumentPickerViewController *d=[[UIDocumentPickerViewController alloc]initForOpeningContentTypes:@[[UTType typeWithIdentifier:@"public.audio"]] asCopy:YES];
     d.delegate=self;[[self topController]presentViewController:d animated:YES completion:nil];
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
