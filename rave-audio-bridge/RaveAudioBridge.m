@@ -2,6 +2,8 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <math.h>
 #import <stdatomic.h>
 #import "fishhook.h"
 
@@ -9,7 +11,8 @@
 static float *rbL, *rbR;
 static atomic_uint_fast64_t rbWrite, rbRead;
 static atomic_float micGain = 1.0f;
-static AudioUnitRenderProc originalRender;
+typedef OSStatus (*RaveAudioUnitRenderFn)(AudioUnit, AudioUnitRenderActionFlags *, const AudioTimeStamp *, UInt32, UInt32, AudioBufferList *);
+static RaveAudioUnitRenderFn originalRender;
 
 static void rbInit(void) {
     static dispatch_once_t once;
