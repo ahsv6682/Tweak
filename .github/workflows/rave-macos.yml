@@ -1,0 +1,19 @@
+name: Rave iOS macOS Runner
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-runner:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Confirm macOS and Xcode environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
+          echo "macOS runner is ready. No IPA is uploaded or modified by this validation workflow."
