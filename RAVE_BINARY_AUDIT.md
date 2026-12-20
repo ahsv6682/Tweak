@@ -224,3 +224,19 @@ A direct disassembly pass around the WebRTC event handler and notification-name 
 - The disassembly does not support patching the KICKED branch or notification initializer as a legitimate fix. The server-originated event must remain authoritative.
 
 No IPA bytes were changed. No build, signing, installation, or runtime test has occurred.
+
+
+## MeshModel.kicks exact field type recovered (2026-12-20)
+
+A targeted parse of the Swift field-descriptor metadata resolves the previously unknown type of the `kicks` property:
+
+- The `Rave.MeshModel` field descriptor has eight fields: `metadata`, `meshState`, `users`, `votes`, `likeskips`, `kicks`, `voteOriginator`, and `clearedVotes`.
+- The field record for `kicks` points to the Swift mangled type `SaySiG`; `swift-demangle` resolves this exactly to `[Swift.Int]` (an array of integers).
+- A second field descriptor repeats the same eight field names and field ordering, consistent with a related descriptor/accessor representation.
+- This is stronger than the earlier string-only observation: `kicks` is a typed integer array in the MeshModel data model. It is plausible that the integers identify users or kick records, but the metadata alone does not identify their meaning, whether the current user's ID is checked, or whether the server uses the field to reject re-entry.
+
+### Practical implication
+
+The next legitimate diagnostic target is the code that decodes/updates `MeshModel.kicks` and the server's mesh-info/join response. A safe client correction would require evidence that the server accepts the join but the local app mishandles the accepted model. The field type by itself does not justify clearing, filtering, or falsifying kick entries.
+
+No IPA bytes were changed. No build, signing, installation, or runtime test has occurred.
