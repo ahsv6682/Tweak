@@ -155,3 +155,28 @@ The two `KICK_PATH` occurrences have different metadata roles: one is in `__objc
 The incoming KICKED branch is not simply a text label: it is gated by state comparisons and then creates callback/task work. The available evidence still cannot distinguish whether the user's persistent screen is caused by a stale local state, a room-level server kick, or another server-side restriction. A safe repair target would only be a stale local presentation state after a fresh server-accepted join; changing the event gate or ignoring a fresh denial would bypass the room's authorization decision and is not an acceptable fix.
 
 No IPA bytes were changed. No build, signing, installation, or runtime test has occurred.
+
+
+## Same-room re-entry clarification (2026-12-20)
+
+The reported symptom is now narrowed: the user is removed by the host and cannot re-enter that same room. This is materially different from an account-wide or device-wide ban.
+
+### Evidence-based classification
+
+- The executable has a dedicated outgoing kick-request marker (KICK_PATH) and a separate leave marker (LEAVE_PATH).
+- The WebRTC event handler has an incoming KICKED branch.
+- Authentication-ban handling is represented separately by 403/authentication components. Nothing found so far proves that a room kick creates an account-wide ban.
+- Re-entry denial for the same room may be enforced by the room service using room membership/ban state. The binary strings do not reveal the server retention period, room-side policy, or whether the host can reverse the decision.
+- There is no verified evidence yet of a client-side persistent room-kick flag, nor evidence that changing accounts or clearing local state would legitimately restore access.
+
+### What remains to trace
+
+1. Resolve KICK_PATH and LEAVE_PATH references from metadata to their consuming request-builder code, including final URL construction and request method where recoverable.
+2. Trace the userKickedFromRoom: selector to its owning class and call sites.
+3. Trace the room-join response path and identify how an explicit same-room denial is surfaced to the UI.
+4. Compare the join-denial path with the KICKED event path to determine whether the UI message is server-provided or generated locally.
+5. Only consider a client fix if a fresh join is accepted by the server but the client incorrectly retains a previous room state. Do not suppress or rewrite a fresh server denial.
+
+### Current result
+
+This pass does not establish a client-side bug or a safe binary patch point. It narrows the symptom to same-room re-entry and rules out treating it as a proven account/device ban. No IPA modification, signing, or runtime test has been performed.
