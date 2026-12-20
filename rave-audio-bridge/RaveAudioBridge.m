@@ -45,7 +45,9 @@ static OSStatus hookedRender(AudioUnit unit, AudioUnitRenderActionFlags *flags,
     BOOL isFloat=(f.mFormatFlags & kAudioFormatFlagIsFloat) && f.mBitsPerChannel==32;
     BOOL is16=(f.mFormatFlags & kAudioFormatFlagIsSignedInteger) && f.mBitsPerChannel==16;
     if (!isFloat && !is16) return s;
-    uint64_t rd=atomic_load(&rbRead);\n    uint64_t available=atomic_load(&rbWrite);\n    if (rd>available) rd=available;
+    uint64_t rd=atomic_load(&rbRead);
+    uint64_t available=atomic_load(&rbWrite);
+    if (rd>available) rd=available;
     for (UInt32 b=0;b<io->mNumberBuffers;b++) {
         AudioBuffer *ab=&io->mBuffers[b];
         UInt32 channels=ab->mNumberChannels ?: 1;
@@ -65,7 +67,8 @@ static OSStatus hookedRender(AudioUnit unit, AudioUnitRenderActionFlags *flags,
             }
         }
     }
-    uint64_t consumed=atomic_load(&rbWrite);\n    atomic_store(&rbRead,MIN(rd+frames,consumed));
+    uint64_t consumed=atomic_load(&rbWrite);
+    atomic_store(&rbRead,MIN(rd+frames,consumed));
     return s;
 }
 
@@ -91,7 +94,10 @@ static OSStatus hookedRender(AudioUnit unit, AudioUnitRenderActionFlags *flags,
         rbPush(b.floatChannelData[0], b.format.channelCount>1?b.floatChannelData[1]:NULL,n);
     }];
     NSError *e=nil; [self.engine startAndReturnError:&e];
-    dispatch_async(dispatch_get_main_queue(),^{\n        [[NSNotificationCenter defaultCenter] addObserver:weak selector:@selector(addControl) name:UIApplicationDidBecomeActiveNotification object:nil];\n        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [weak addControl]; });\n    });
+    dispatch_async(dispatch_get_main_queue(),^{
+        [[NSNotificationCenter defaultCenter] addObserver:weak selector:@selector(addControl) name:UIApplicationDidBecomeActiveNotification object:nil];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [weak addControl]; });
+    });
 }
 - (UIViewController *)topController {
     UIWindow *w=nil;
