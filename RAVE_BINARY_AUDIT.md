@@ -83,3 +83,14 @@ A second pass mapped literal-string addresses to ARM64 code references in the ma
 These are references to the literal strings, not yet proven function boundaries or full control-flow reconstructions. The three WebRTC event strings are clustered in the same native code region, which supports investigating the room event state machine as a next step. The authentication 403 marker is referenced from a separate region, consistent with its distinct authentication path.
 
 A full semantic interpretation still requires reliable ARM64 function-level disassembly and control-flow analysis. No patch has been made.
+
+
+## Follow-up disassembly/tooling pass (2026-12-20)
+
+The original IPA was re-extracted into the current analysis environment and independently confirmed:
+- `Rave` is a 135 MiB ARM64 Mach-O executable.
+- `llvm-objdump --macho --private-headers` parses the Mach-O load commands and confirms the executable text segment.
+- `llvm-objdump --macho --syms` exposes a limited set of retained symbols (including unrelated MediaPipe/C++ symbols), but no usable Swift symbols for `WebRTCServer`, `AuthenticationRetrier`, or the reconnect methods were found by name.
+- The literal strings for `KICKED`, socket closure, reconnect, and 403 authentication handling are present at the previously recorded file offsets.
+
+A targeted `llvm-objdump` disassembly-range attempt did not honor the requested start address for this Mach-O input in the current Linux toolchain; its output began at the start of `__text`. Therefore no new function-level control-flow claim is made from that attempt. This pass validates the executable/tooling facts, but does not identify a safe patch point. Continue with a Mach-O-aware cross-reference/disassembler workflow on macOS or a tool that correctly supports ARM64 Mach-O address ranges before proposing code changes.
