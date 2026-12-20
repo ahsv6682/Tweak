@@ -256,3 +256,24 @@ A code-reference scan and ARM64 disassembly now resolve the previously observed 
 The binary now supports a more precise test distinction: a same-room re-entry failure that reaches the mesh-info 404 branch is failing before the WebRTC transport join stage. A failure that instead reaches WebRTC `KICKED` or transport/socket diagnostics is a later-stage failure. The binary alone still cannot tell whether the server intentionally returns 404 for a kicked user, whether the room was deleted/unavailable, or whether a stale room identifier is involved.
 
 No IPA bytes were changed. No build, signing, installation, or runtime test has occurred.
+
+
+## Native Invite-button re-entry path (2026-12-20)
+
+The user clarified that the host restores access by sending an invitation through Rave's in-app Invite button, not by sending an external room URL. A fresh string/metadata scan of the supplied executable found:
+
+- Rave/InviteFriends.swift, Rave/QuickInvite.swift, InviteFriendsViewModel, inviteFriends_send_invitations, and INVITES_PATH.
+- The invite UI and room-entry state contain invitedMesh, isInvitedMesh, pendingEnterMesh, invitedFriendsQueue, and quickCreateInvitedUsers.
+- The app has separate join_mesh_private and join_mesh_public markers.
+- The app includes restrictInvites UI/settings strings and invite-only room analytics, showing invitation handling is a first-class room access flow rather than merely a share-link display.
+- Kick-related UI metadata includes KickedAfterBlock, KickedMessage, and kickedChatMessage; these strings do not by themselves establish the server's authorization rule.
+
+### Updated diagnostic interpretation
+
+The fact that an in-app invitation restores entry is consistent with the app having a distinct invitation-authorized join route or invite state that is not equivalent to ordinary lobby discovery/re-entry. It does not prove the invite bypasses a kick restriction: the server may explicitly allow an invited user, the invite may refresh room membership state, or the host may be undoing/replacing the prior restriction as part of the invite workflow. The exact behavior must be established from the request/response flow.
+
+### Next safe trace
+
+Trace INVITES_PATH, invitedMesh / isInvitedMesh, and pendingEnterMesh into the room-entry router, then compare the request path and server response for an ordinary re-entry versus an in-app invitation. Preserve server-side authorization: do not force the invited state locally, forge invite metadata, or suppress a fresh KICKED/denial response.
+
+No IPA bytes were modified, built, signed, installed, or runtime-tested in this pass.
