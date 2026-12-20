@@ -277,3 +277,21 @@ The fact that an in-app invitation restores entry is consistent with the app hav
 Trace INVITES_PATH, invitedMesh / isInvitedMesh, and pendingEnterMesh into the room-entry router, then compare the request path and server response for an ordinary re-entry versus an in-app invitation. Preserve server-side authorization: do not force the invited state locally, forge invite metadata, or suppress a fresh KICKED/denial response.
 
 No IPA bytes were modified, built, signed, installed, or runtime-tested in this pass.
+
+
+## Invite flow metadata cross-check (2026-12-20)
+
+A fresh extraction of the exact executable string table confirms additional invite-specific implementation markers:
+
+- `invitefriends_send_invitations` and `INVITES_PATH` identify a dedicated send-invitations API path.
+- `invited_users:` and `invitationAccept` appear in the binary, consistent with invite payload/acceptance handling. Their exact enclosing request/response structures are not yet proven.
+- `Invitation summary:`, `No invitations to send`, and `invitations in batches of` show that invitation sending has its own batching/summary logic.
+- `invitedMesh` is one of the lobby mesh categories; `isInvitedMesh` is a property in the lobby card/view metadata. These are not proof of a server authorization override.
+- `DeleteInvite` and `onInviteDeleted` show that an invitation can be removed through a separate UI/model action.
+- Room privacy metadata includes `InviteOnly` and `restrictInvites`, so invitation visibility/eligibility is governed by additional room/account settings.
+
+### Updated conclusion
+
+The in-app Invite button is backed by a distinct invitation subsystem (send-invitations path, invite-related state, acceptance marker, and invite deletion). This strengthens the hypothesis that an invitation can cause a different membership/discovery state than ordinary re-entry. It still does not prove that the invite overrides a kick: only a server-accepted invitation/join response can establish that. The next reverse-engineering target is the caller/consumer of `INVITES_PATH` and the `invitationAccept` path, then compare them with the mesh-info lookup and join response.
+
+No local kick list, invitation state, or authorization response was modified. No IPA was built, signed, installed, or runtime-tested.
