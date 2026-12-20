@@ -94,3 +94,29 @@ The original IPA was re-extracted into the current analysis environment and inde
 - The literal strings for `KICKED`, socket closure, reconnect, and 403 authentication handling are present at the previously recorded file offsets.
 
 A targeted `llvm-objdump` disassembly-range attempt did not honor the requested start address for this Mach-O input in the current Linux toolchain; its output began at the start of `__text`. Therefore no new function-level control-flow claim is made from that attempt. This pass validates the executable/tooling facts, but does not identify a safe patch point. Continue with a Mach-O-aware cross-reference/disassembler workflow on macOS or a tool that correctly supports ARM64 Mach-O address ranges before proposing code changes.
+
+
+## ARM64 control-flow follow-up (2026-12-20)
+
+A small temporary Mach-O object wrapper was generated around selected executable text ranges so the available disassembler could decode the requested address windows. This allowed inspection of the actual instructions around the recorded string references without modifying the IPA.
+
+### Room event handling region
+
+The relevant event references fall in one compact region around `0x100C8CEA0–0x100C8D3B0`:
+- `CLIENT_PING_TIMEOUT` is referenced at `0x100C8CED4`.
+- `SOCKET_CLOSED` is referenced at `0x100C8D0FC`.
+- `KICKED` is referenced at `0x100C8D224`.
+
+In the same region, the code constructs the ASCII event value `kicked` and compares it with a value stored in the current object before reaching the `on event, KICKED` logging/callback setup. The socket-close and ping-timeout literals are referenced from nearby branches in this same state-machine region. This confirms that these events are not merely unrelated strings elsewhere in the executable; they participate in a common compiled WebRTC event-handling area.
+
+The disassembly also shows state checks and callback/task setup around the KICKED log. It does not, by itself, establish whether the resulting callback is a local UI update, room teardown, or a server authorization decision. No branch was changed and no KICKED response was suppressed.
+
+### Reconnect no-token region
+
+The two `reconnectServer no token` references (`0x100C8143C` and `0x100C81AAC`) occur in repeated portions of a larger compiled async/state-machine function beginning near `0x100C80EE8`. After the log reference, the code reads an optional field and follows distinct null/non-null paths; the null path constructs/stores an error-like value, while the non-null path proceeds into subsequent reconnect work. The duplicated instruction sequences are consistent with multiple async continuation/state-machine paths, not evidence of two separate user-facing features.
+
+This inspection does not prove that the no-token branch is the user's symptom, nor that changing its behavior would be safe. A missing authentication/session token must not be bypassed.
+
+### Tooling result and remaining blocker
+
+The function-start table in the Mach-O executable was successfully parsed (484,386 recorded starts), and exact text slices around the event/reconnect references were disassembled through temporary object wrappers. Swift method names remain stripped/unavailable, so the surrounding functions cannot yet be mapped reliably to source-level method names. The IPA remains byte-for-byte unmodified. No modified IPA has been built or tested.
