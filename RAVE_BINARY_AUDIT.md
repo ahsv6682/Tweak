@@ -44,3 +44,24 @@ The Flutter asset directory contains compiled assets rather than the original Da
 - If source-level rebuild is impossible, document the exact limitation before attempting any risky binary modification.
 
 Do not treat this report as proof that either requested feature is implemented.
+
+
+## Separate kick / block / reconnect investigation (2026-12-20)
+
+Static string inspection of the supplied ARM64 executable found these distinct markers:
+
+- `Rave/WebRTCServer.swift` and `on event, KICKED`: a room-level kicked event is handled in the WebRTC server layer.
+- `SOCKET_CLOSED`, `DISCONNECTED`, `CLIENT_PING_TIMEOUT`: transport/disconnection paths are separately represented.
+- Reconnect-path messages include `Already reconnecting, retry loop is active`, `reconnectServer no token`, `Reconnect succeeded after`, and `Failed to join room`.
+- Authentication has separate `403 ban on auth endpoint` and `403 ban detected mid-session` markers, plus `AuthManager.swift` and ban-appeal components.
+- Shared UI string metadata includes `KickedAfterBlock`, `KickedMessage`, and `kickedChatMessage`, indicating a distinct user-block-related UI path exists.
+
+### What this establishes — and what it does not
+
+The executable distinguishes at least three concepts in its compiled strings: room kick events, connection/reconnect failures, and authentication ban handling. It also contains a separate block-related “kicked after block” UI string. This makes it unsafe to assume that changing accounts should clear every kick-related state, or that the displayed “Kicked” state necessarily represents an account ban.
+
+String evidence alone does not reveal the conditions or server payloads that select each path. It does not establish whether the user's current symptom is stale local state, a room-level host decision, a block-related restriction, or a fresh server-side denial. No authorization checks have been altered, and no kick/ban response is being suppressed.
+
+### Safe next diagnostic boundary
+
+A legitimate fix can address stale local presentation or recover from transient socket loss only after the server accepts a fresh join. A fresh server denial must remain authoritative. The current binary-only inspection has not yet identified a safe patch point or produced a modified IPA.
