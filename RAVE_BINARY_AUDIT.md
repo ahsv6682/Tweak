@@ -295,3 +295,12 @@ A fresh extraction of the exact executable string table confirms additional invi
 The in-app Invite button is backed by a distinct invitation subsystem (send-invitations path, invite-related state, acceptance marker, and invite deletion). This strengthens the hypothesis that an invitation can cause a different membership/discovery state than ordinary re-entry. It still does not prove that the invite overrides a kick: only a server-accepted invitation/join response can establish that. The next reverse-engineering target is the caller/consumer of `INVITES_PATH` and the `invitationAccept` path, then compare them with the mesh-info lookup and join response.
 
 No local kick list, invitation state, or authorization response was modified. No IPA was built, signed, installed, or runtime-tested.
+
+
+## Invite-string provenance correction (2026-12-20)
+
+A contextual re-check of the extracted string table found that the earlier interpretation of `invitationAccept` as an app room-invitation acceptance marker was incorrect. The string is adjacent to OMID advertising SDK JavaScript bridge/configuration strings (`com.omid.library`, `mediaPlayerVolume`, `adUserInteraction`, `OM SDK has not been activated`, etc.), so it is ad-measurement metadata and must not be used as evidence for Rave room invite acceptance.
+
+The app-specific invite evidence that remains valid is: `Rave/InviteFriends.swift`, `invitefriends_send_invitations`, `INVITES_PATH`, `invited_users:` in a Rave universal-link/deep-link diagnostic context, `invitedMesh`, and `isInvitedMesh`. `pendingEnterMesh` is a generic pending-state property and is not by itself proof of invitation authorization. The exact invite-acceptance request/response and the relationship to same-room kick enforcement remain unresolved.
+
+This correction supersedes any prior statement in this report that treated `invitationAccept` as proof of an app-level invite-acceptance flow. No IPA bytes were changed.
