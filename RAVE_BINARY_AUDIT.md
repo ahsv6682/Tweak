@@ -120,3 +120,20 @@ This inspection does not prove that the no-token branch is the user's symptom, n
 ### Tooling result and remaining blocker
 
 The function-start table in the Mach-O executable was successfully parsed (484,386 recorded starts), and exact text slices around the event/reconnect references were disassembled through temporary object wrappers. Swift method names remain stripped/unavailable, so the surrounding functions cannot yet be mapped reliably to source-level method names. The IPA remains byte-for-byte unmodified. No modified IPA has been built or tested.
+
+
+## Kick-request/API constant follow-up (2026-12-20)
+
+A fresh string-table pass found additional kick-specific metadata in the main executable:
+
+- `KICK_PATH` appears at two string-table offsets (`0x6AE7802` and `0x6CFD4E2`).
+- The second occurrence is grouped in the same constant-name cluster as `FRIENDSHIP_STATUS_PATH`, `FRIENDSHIP_COUNT_PATH`, `UNFRIEND_PATH`, `BLOCKED_PATH`, `CONTACT_LIST_PATH`, `REPORT_PATH`, `LEAVE_PATH`, and other room/API-related keys.
+- `LEAVE_PATH` is adjacent to `KICK_PATH` in that cluster.
+- The Objective-C selector string `userKickedFromRoom:` is also present at string-table offset `0x6CB1B67`.
+- The binary contains the request-side log strings `Successfully sent kick request`, `Kick request failed`, and the validation message `Cannot kick user because user.id is not an integer! user.id:`.
+
+### Interpretation and limits
+
+This strengthens the evidence that the app has a distinct outgoing kick-request path, separate from the incoming WebRTC `KICKED` event handler and from authentication 403/ban handling. The selector `userKickedFromRoom:` is a useful callback/notification investigation target, but its mere presence does not prove which class implements it or whether it is called by the WebRTC event handler. Likewise, `KICK_PATH` and `LEAVE_PATH` are constant identifiers; the actual resolved URL, HTTP method, request payload, and authorization checks have not yet been recovered.
+
+No request was sent, no authorization behavior was changed, and no binary patch was made. The next safe reverse-engineering step is to map references to the `KICK_PATH`, `LEAVE_PATH`, and `userKickedFromRoom:` metadata and determine whether the callback is only presentation/cleanup or part of room membership state handling. Any fresh server-side denial must remain authoritative.
